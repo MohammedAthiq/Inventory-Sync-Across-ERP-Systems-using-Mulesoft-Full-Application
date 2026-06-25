@@ -1,5 +1,7 @@
 # MuleSoft Inventory Sync - Dashboard & Simulator
 
+**Live Application:** [https://inventory-sync-across-erp-systems-using.onrender.com/](https://inventory-sync-across-erp-systems-using.onrender.com/)
+
 This is a premium web dashboard and architecture simulator designed to accompany the **Inventory Sync Across Multiple ERP Systems** MuleSoft integration project.
 
 Since running a full MuleSoft runtime, local MySQL database, and ActiveMQ broker is resource-heavy and requires setup, this project provides a dual-mode server:
