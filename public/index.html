@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MuleSoft Inventory Sync Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="dashboard-wrapper">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-logo">
+        <div class="logo-icon">M</div>
+        <div class="logo-text">
+          <h1>MuleSoft Inventory Sync</h1>
+          <p>Transactional Outbox & Event-Driven Sync Monitor</p>
+        </div>
+      </div>
+      <div class="header-status">
+        <div id="db-badge" class="badge badge-sqlite">SQLite Simulator Mode</div>
+        <div id="scheduler-timer" class="scheduler-countdown">Scheduler Sync in: <span id="timer-val">15s</span></div>
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="dashboard-grid">
+      
+      <!-- Column 1: Control Panel -->
+      <section class="panel glass control-panel">
+        <div class="panel-header">
+          <h2>Control Center</h2>
+          <span class="panel-dot"></span>
+        </div>
+        
+        <!-- Form to trigger event -->
+        <div class="control-section">
+          <h3>Trigger Inventory Event</h3>
+          <p class="section-desc">Simulate a source ERP stock change. This triggers the MuleSoft Scatter-Gather flow.</p>
+          <form id="event-form" class="event-form">
+            <div class="form-group">
+              <label for="item_id">Item ID</label>
+              <select id="item_id" name="item_id" required>
+                <option value="ITEM-001">ITEM-001 (Keyboard)</option>
+                <option value="ITEM-002">ITEM-002 (Mouse)</option>
+                <option value="ITEM-003">ITEM-003 (Monitor)</option>
+                <option value="ITEM-NEW">Create New Item...</option>
+              </select>
+            </div>
+            
+            <div id="custom-item-group" class="form-group hidden">
+              <label for="custom_item_id">Custom Item ID</label>
+              <input type="text" id="custom_item_id" name="custom_item_id" placeholder="e.g. ITEM-004">
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="warehouse_id">Warehouse</label>
+                <select id="warehouse_id" name="warehouse_id" required>
+                  <option value="WH-EAST">WH-EAST (Boston)</option>
+                  <option value="WH-WEST">WH-WEST (Seattle)</option>
+                  <option value="WH-NORTH">WH-NORTH (Chicago)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="quantity_delta">Quantity Delta</label>
+                <input type="number" id="quantity_delta" name="quantity_delta" value="10" placeholder="+/- Qty" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="source_system">Source System</label>
+              <select id="source_system" name="source_system">
+                <option value="FRONTEND_DASHBOARD">Dashboard UI</option>
+                <option value="SAP_ERP">SAP ERP System</option>
+                <option value="ORACLE_NETSUITE">Oracle NetSuite</option>
+              </select>
+            </div>
+
+            <button type="submit" id="submit-btn" class="btn btn-primary">
+              <span class="btn-text">Publish Event</span>
+              <span class="btn-glow"></span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Manual actions -->
+        <div class="control-section manual-actions">
+          <h3>Simulation Tools</h3>
+          <div class="btn-grid">
+            <button id="trigger-scheduler-btn" class="btn btn-secondary">
+              <span class="icon">🔄</span> Sync Outbox Now
+            </button>
+            <button id="reset-db-btn" class="btn btn-danger">
+              <span class="icon">⚠️</span> Reset Databases
+            </button>
+            <button id="clear-stocks-btn" class="btn btn-danger-outline">
+              <span class="icon">🗑️</span> Clear Stocks & ATP
+            </button>
+          </div>
+        </div>
+
+        <!-- System Queues -->
+        <div class="control-section system-queues">
+          <h3>ActiveMQ JMS Queues</h3>
+          <div class="queue-status">
+            <div class="queue-card">
+              <div class="queue-info">
+                <span class="queue-name">warehouse.inventory.events</span>
+                <span id="q-warehouse-count" class="queue-count">0</span>
+              </div>
+              <div class="queue-visual" id="q-warehouse-visual"></div>
+            </div>
+            <div class="queue-card">
+              <div class="queue-info">
+                <span class="queue-name">fulfilment.inventory.events</span>
+                <span id="q-fulfilment-count" class="queue-count">0</span>
+              </div>
+              <div class="queue-visual" id="q-fulfilment-visual"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Column 2: Live Integration Flow Canvas -->
+      <section class="panel glass canvas-panel">
+        <div class="panel-header">
+          <h2>MuleSoft ESB Live Flow Diagram</h2>
+          <div class="live-indicator">
+            <span class="pulse-ring"></span>
+            <span class="pulse-dot"></span>
+            <span class="live-text">MONITOR ACTIVE</span>
+          </div>
+        </div>
+        
+        <div class="canvas-container">
+          <div id="flow-canvas" class="flow-canvas">
+
+            <!-- Row 1: Client → Process API → Sys API 1 → ERP 1 -->
+            <div class="flow-node nd-client" id="node-client">
+              <div class="nd-icon">💻</div>
+              <span class="nd-label">Client / UI</span>
+              <span class="nd-sub">Event Source</span>
+            </div>
+
+            <div class="flow-node nd-mule" id="node-processapi">
+              <div class="nd-icon">⚙️</div>
+              <span class="nd-label">Process API</span>
+              <span class="nd-sub">processapi · :8081</span>
+            </div>
+
+            <div class="flow-node nd-sysapi" id="node-sysapi1">
+              <div class="nd-icon">🔌</div>
+              <span class="nd-label">Sys API 1</span>
+              <span class="nd-sub">sysapi1 · :8082</span>
+            </div>
+
+            <div class="flow-node nd-db" id="node-db-events">
+              <div class="nd-icon">💾</div>
+              <span class="nd-label">ERP 1</span>
+              <span class="nd-sub">inventory_events</span>
+            </div>
+
+            <!-- Row 2: (blank) → (blank) → Sys API 2 → ERP 2 Outbox -->
+            <div class="flow-node nd-sysapi" id="node-sysapi2">
+              <div class="nd-icon">🔌</div>
+              <span class="nd-label">Sys API 2</span>
+              <span class="nd-sub">sysapi2 · :8083</span>
+            </div>
+
+            <div class="flow-node nd-db nd-outbox" id="node-db-outbox">
+              <div class="nd-icon">📥</div>
+              <span class="nd-label">ERP 2 Outbox</span>
+              <span class="nd-sub">inventory_outbox</span>
+            </div>
+
+            <!-- Row 3: ActiveMQ ← Sys API 4 ← Scheduler ← Sys API 3 -->
+            <div class="flow-node nd-broker" id="node-activemq">
+              <div class="nd-icon">🚀</div>
+              <span class="nd-label">ActiveMQ</span>
+              <span class="nd-sub">tcp://localhost:61616</span>
+            </div>
+
+            <div class="flow-node nd-sysapi" id="node-sysapi4">
+              <div class="nd-icon">🔌</div>
+              <span class="nd-label">Sys API 4</span>
+              <span class="nd-sub">sysapi4 · :8085</span>
+            </div>
+
+            <div class="flow-node nd-scheduler" id="node-scheduler">
+              <div class="nd-icon">⏱️</div>
+              <span class="nd-label">Scheduler</span>
+              <span class="nd-sub">poll every 30s</span>
+            </div>
+
+            <div class="flow-node nd-sysapi" id="node-sysapi3">
+              <div class="nd-icon">🔌</div>
+              <span class="nd-label">Sys API 3</span>
+              <span class="nd-sub">sysapi3 · :8084</span>
+            </div>
+
+            <!-- Row 4: WH Consumer → WH Stock -->
+            <div class="flow-node nd-consumer" id="node-wh-consumer">
+              <div class="nd-icon">📦</div>
+              <span class="nd-label">WH Consumer</span>
+              <span class="nd-sub">warehouse-consumer.xml</span>
+            </div>
+
+            <div class="flow-node nd-db" id="node-db-wh-stock">
+              <div class="nd-icon">💾</div>
+              <span class="nd-label">Warehouse ERP</span>
+              <span class="nd-sub">warehouse_stock</span>
+            </div>
+
+            <!-- Row 5: Ful Consumer → Ful Stock -->
+            <div class="flow-node nd-consumer" id="node-fulfil-consumer">
+              <div class="nd-icon">🚚</div>
+              <span class="nd-label">Fulfil Consumer</span>
+              <span class="nd-sub">fulfilment-consumer.xml</span>
+            </div>
+
+            <div class="flow-node nd-db" id="node-db-fulfil-stock">
+              <div class="nd-icon">💾</div>
+              <span class="nd-label">Fulfilment ERP</span>
+              <span class="nd-sub">fulfilment_atp_stock</span>
+            </div>
+
+            <!-- Dynamic SVG overlay — paths drawn by drawConnections() in app.js -->
+            <svg id="connections-svg" class="connections-overlay">
+              <defs>
+                <marker id="mk-indigo" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                  <path d="M0,0 L0,7 L7,3.5 z" fill="#6366f1"/>
+                </marker>
+                <marker id="mk-violet" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                  <path d="M0,0 L0,7 L7,3.5 z" fill="#a78bfa"/>
+                </marker>
+                <marker id="mk-green" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                  <path d="M0,0 L0,7 L7,3.5 z" fill="#10b981"/>
+                </marker>
+                <marker id="mk-amber" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                  <path d="M0,0 L0,7 L7,3.5 z" fill="#f59e0b"/>
+                </marker>
+              </defs>
+            </svg>
+
+            <!-- Animated Packets Layer -->
+            <div id="packet-container" class="packet-container"></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+    <!-- Console Section -->
+    <section class="panel glass console-panel-bottom">
+      <div class="panel-header">
+        <h2>Live Integration Logger & Console</h2>
+        <button id="clear-logs-btn" class="btn-text-action">Clear Console</button>
+      </div>
+      <div class="console-body" id="console-logs">
+        <div class="log-line system-log">
+          <span class="log-time">[15:15:25]</span>
+          <span class="log-tag tag-system">SYSTEM</span>
+          <span class="log-msg">MuleSoft simulator console initialized. Ready to sync.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Database Grids Section -->
+    <section class="database-section">
+      <div class="section-title-bar">
+        <h2>Simulated Enterprise System Databases</h2>
+        <p>Real-time view of records across target storage engines</p>
+      </div>
+
+      <div class="database-grid">
+        <!-- DB 1: ERP 1 Legacy Audit Logs -->
+        <div class="db-table-card glass">
+          <div class="db-header">
+            <span class="db-icon">💾</span>
+            <h3>ERP 1 - legacy_events</h3>
+            <span class="db-badge bg-green">Audit Log</span>
+          </div>
+          <div class="db-table-wrapper">
+            <table id="table-erp1">
+              <thead>
+                <tr>
+                  <th>Event ID</th>
+                  <th>Item</th>
+                  <th>Qty Delta</th>
+                  <th>Warehouse</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="5" class="empty-state">No records inserted</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- DB 2: ERP 2 Transactional Outbox -->
+        <div class="db-table-card glass">
+          <div class="db-header">
+            <span class="db-icon">📥</span>
+            <h3>ERP 2 - inventory_outbox</h3>
+            <span class="db-badge bg-yellow">Transactional Outbox</span>
+          </div>
+          <div class="db-table-wrapper">
+            <table id="table-erp2">
+              <thead>
+                <tr>
+                  <th>Event ID</th>
+                  <th>Status</th>
+                  <th>Created At</th>
+                  <th>Published At</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="4" class="empty-state">No records pending/published</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- DB 3: Warehouse Stock System -->
+        <div class="db-table-card glass">
+          <div class="db-header">
+            <span class="db-icon">📦</span>
+            <h3>Warehouse ERP - warehouse_stock</h3>
+            <span class="db-badge bg-blue">Target Stock</span>
+          </div>
+          <div class="db-table-wrapper">
+            <table id="table-warehouse">
+              <thead>
+                <tr>
+                  <th>Item ID</th>
+                  <th>Warehouse</th>
+                  <th>Quantity</th>
+                  <th>Last Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="4" class="empty-state">Loading warehouse stock...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- DB 4: Fulfilment ATP Stock -->
+        <div class="db-table-card glass">
+          <div class="db-header">
+            <span class="db-icon">🚚</span>
+            <h3>Fulfilment ERP - fulfilment_atp</h3>
+            <span class="db-badge bg-purple">Available to Promise</span>
+          </div>
+          <div class="db-table-wrapper">
+            <table id="table-fulfilment">
+              <thead>
+                <tr>
+                  <th>Item ID</th>
+                  <th>ATP Quantity</th>
+                  <th>Last Synced</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="3" class="empty-state">Loading ATP stock...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  
+  <script src="app.js"></script>
+</body>
+</html>
